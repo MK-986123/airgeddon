@@ -167,7 +167,6 @@ abort_question=12
 pending_of_translation="[PoT]"
 escaped_pending_of_translation="\[PoT\]"
 standard_resolution="1024x768"
-curl_404_error="404: Not Found"
 rc_file_name=".airgeddonrc"
 alternative_rc_file_name="airgeddonrc"
 language_strings_file="language_strings.sh"
@@ -240,7 +239,6 @@ minimum_bully_pixiewps_version="1.1"
 minimum_bully_verbosity4_version="1.1"
 minimum_wash_json_version="1.6.2"
 known_pins_dbfile="known_pins.db"
-pins_dbfile_checksum="pindb_checksum.txt"
 wps_default_generic_pin="12345670"
 wps_attack_script_file="ag.wpsattack.sh"
 wps_out_file="ag.wpsout.txt"
@@ -251,14 +249,8 @@ timeout_secs_per_pixiedust="30"
 repository_hostname="github.com"
 github_user="v1s1t0r1sh3r3"
 github_repository="airgeddon"
-branch="master"
-script_filename="airgeddon.sh"
 urlgithub="https://${repository_hostname}/${github_user}/${github_repository}"
-urlscript_directlink="https://raw.githubusercontent.com/${github_user}/${github_repository}/${branch}/${script_filename}"
-urlscript_pins_dbfile="https://raw.githubusercontent.com/${github_user}/${github_repository}/${branch}/${known_pins_dbfile}"
-urlscript_pins_dbfile_checksum="https://raw.githubusercontent.com/${github_user}/${github_repository}/${branch}/${pins_dbfile_checksum}"
-urlscript_language_strings_file="https://raw.githubusercontent.com/${github_user}/${github_repository}/${branch}/${language_strings_file}"
-urlscript_options_config_file="https://raw.githubusercontent.com/${github_user}/${github_repository}/${branch}/${rc_file_name}"
+urlgithub_api_latest_release="https://api.github.com/repos/${github_user}/${github_repository}/releases/latest"
 urlgithub_wiki="https://${repository_hostname}/${github_user}/${github_repository}/wiki"
 urlmerchandising_shop="https://airgeddon.creator-spring.com/"
 mail="v1s1t0r.1s.h3r3@gmail.com"
@@ -480,62 +472,11 @@ function check_language_strings() {
 		fi
 
 		echo
-		echo_blue "${language_strings_try_to_download[${language}]}"
-		read -p "${language_strings_key_to_continue[${language}]}" -r
-
-		if check_repository_access; then
-
-			if download_language_strings_file; then
-				echo
-				echo_yellow "${language_strings_successfully_downloaded[${language}]}"
-				read -p "${language_strings_key_to_continue[${language}]}" -r
-				clear
-				return 0
-			else
-				echo
-				echo_red "${language_strings_failed_downloading[${language}]}"
-			fi
-		else
-			echo
-			echo_red "${language_strings_failed_downloading[${language}]}"
-		fi
-
+		echo_red "${language_strings_failed_downloading[${language}]}"
 		echo
 		echo_blue "${language_strings_exiting[${language}]}"
 		echo
 		hardcore_exit
-	fi
-}
-
-#Download the language strings file
-function download_language_strings_file() {
-
-	debug_print
-
-	local lang_file_downloaded=0
-	remote_language_strings_file=$(timeout -s SIGTERM 15 curl -L ${urlscript_language_strings_file} 2> /dev/null)
-
-	if [[ -n "${remote_language_strings_file}" ]] && [[ "${remote_language_strings_file}" != "${curl_404_error}" ]]; then
-		lang_file_downloaded=1
-	else
-		http_proxy_detect
-		if [ "${http_proxy_set}" -eq 1 ]; then
-
-			remote_language_strings_file=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_language_strings_file} 2> /dev/null)
-			if [[ -n "${remote_language_strings_file}" ]] && [[ "${remote_language_strings_file}" != "${curl_404_error}" ]]; then
-				lang_file_downloaded=1
-			fi
-		fi
-	fi
-
-	if [ "${lang_file_downloaded}" -eq 1 ]; then
-		echo "${remote_language_strings_file}" > "${scriptfolder}${language_strings_file}"
-		chmod +x "${scriptfolder}${language_strings_file}" > /dev/null 2>&1
-		#shellcheck source=./language_strings.sh
-		source "${scriptfolder}${language_strings_file}"
-		return 0
-	else
-		return 1
 	fi
 }
 
@@ -2561,7 +2502,7 @@ function option_menu() {
 	print_simple_separator
 	language_strings "${language}" 78
 	print_simple_separator
-	if "${AIRGEDDON_AUTO_UPDATE:-true}"; then
+	if "${AIRGEDDON_AUTO_UPDATE:-false}"; then
 		language_strings "${language}" 455
 	else
 		language_strings "${language}" 449
@@ -2648,7 +2589,7 @@ function option_menu() {
 			language_menu
 		;;
 		2)
-			if "${AIRGEDDON_AUTO_UPDATE:-true}"; then
+			if "${AIRGEDDON_AUTO_UPDATE:-false}"; then
 				ask_yesno 457 "no"
 				if [ "${yesno}" = "y" ]; then
 					if option_toggle "AIRGEDDON_AUTO_UPDATE"; then
@@ -6789,7 +6730,7 @@ function print_options() {
 
 	debug_print
 
-	if "${AIRGEDDON_AUTO_UPDATE:-true}"; then
+	if "${AIRGEDDON_AUTO_UPDATE:-false}"; then
 		language_strings "${language}" 451 "blue"
 	else
 		language_strings "${language}" 452 "blue"
@@ -18507,67 +18448,18 @@ function set_absolute_path() {
 	echo "${string_path}"
 }
 
-#Check if pins database file exist and try to download the new one if proceed
+#Check if the packaged PIN database file exists
 function check_pins_database_file() {
 
 	debug_print
 
 	if [ -f "${scriptfolder}${known_pins_dbfile}" ]; then
-		language_strings "${language}" 376 "yellow"
-		echo
-		language_strings "${language}" 287 "blue"
-		if check_repository_access; then
-			get_local_pin_dbfile_checksum "${scriptfolder}${known_pins_dbfile}"
-			if ! get_remote_pin_dbfile_checksum; then
-				echo
-				language_strings "${language}" 381 "yellow"
-			else
-				echo
-				if [ "${local_pin_dbfile_checksum}" != "${remote_pin_dbfile_checksum}" ]; then
-					language_strings "${language}" 383 "yellow"
-					echo
-					if download_pins_database_file; then
-						language_strings "${language}" 377 "yellow"
-						pin_dbfile_checked=1
-					else
-						language_strings "${language}" 378 "yellow"
-					fi
-				else
-					language_strings "${language}" 382 "yellow"
-					pin_dbfile_checked=1
-				fi
-			fi
-		else
-			echo
-			language_strings "${language}" 375 "yellow"
-			ask_for_pin_dbfile_download_retry
-		fi
+		pin_dbfile_checked=1
 		return 0
-	else
-		language_strings "${language}" 374 "yellow"
-		echo
-		if hash curl 2> /dev/null; then
-			language_strings "${language}" 287 "blue"
-			if ! check_repository_access; then
-				echo
-				language_strings "${language}" 375 "yellow"
-				return 1
-			else
-				echo
-				if download_pins_database_file; then
-					language_strings "${language}" 377 "yellow"
-					pin_dbfile_checked=1
-					return 0
-				else
-					language_strings "${language}" 378 "yellow"
-					return 1
-				fi
-			fi
-		else
-			language_strings "${language}" 414 "yellow"
-			return 1
-		fi
 	fi
+
+	language_strings "${language}" 374 "yellow"
+	return 1
 }
 
 #Get and write options form options config file
@@ -18593,107 +18485,6 @@ function update_options_config_file() {
 			done
 		;;
 	esac
-}
-
-#Download the options config file
-function download_options_config_file() {
-
-	debug_print
-
-	local options_config_file_downloaded=0
-	options_config_file=$(timeout -s SIGTERM 15 curl -L ${urlscript_options_config_file} 2> /dev/null)
-
-	if [[ -n "${options_config_file}" ]] && [[ "${options_config_file}" != "${curl_404_error}" ]]; then
-		options_config_file_downloaded=1
-	else
-		http_proxy_detect
-		if [ "${http_proxy_set}" -eq 1 ]; then
-
-			options_config_file=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_options_config_file} 2> /dev/null)
-			if [[ -n "${options_config_file}" ]] && [[ "${options_config_file}" != "${curl_404_error}" ]]; then
-				options_config_file_downloaded=1
-			fi
-		fi
-	fi
-
-	if [ "${options_config_file_downloaded}" -eq 1 ]; then
-		rm -rf "${rc_path}" 2> /dev/null
-		echo "${options_config_file}" > "${rc_path}"
-		return 0
-	else
-		return 1
-	fi
-}
-
-#Download the pins database file
-function download_pins_database_file() {
-
-	debug_print
-
-	local pindb_file_downloaded=0
-	remote_pindb_file=$(timeout -s SIGTERM 15 curl -L ${urlscript_pins_dbfile} 2> /dev/null)
-
-	if [[ -n "${remote_pindb_file}" ]] && [[ "${remote_pindb_file}" != "${curl_404_error}" ]]; then
-		pindb_file_downloaded=1
-	else
-		http_proxy_detect
-		if [ "${http_proxy_set}" -eq 1 ]; then
-
-			remote_pindb_file=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_pins_dbfile} 2> /dev/null)
-			if [[ -n "${remote_pindb_file}" ]] && [[ "${remote_pindb_file}" != "${curl_404_error}" ]]; then
-				pindb_file_downloaded=1
-			fi
-		fi
-	fi
-
-	if [ "${pindb_file_downloaded}" -eq 1 ]; then
-		rm -rf "${scriptfolder}${known_pins_dbfile}" 2> /dev/null
-		echo "${remote_pindb_file}" > "${scriptfolder}${known_pins_dbfile}"
-		return 0
-	else
-		return 1
-	fi
-}
-
-#Ask for try to download pin db file again and set the var to skip it
-function ask_for_pin_dbfile_download_retry() {
-
-	debug_print
-
-	ask_yesno 380 "no"
-	if [ "${yesno}" = "n" ]; then
-		pin_dbfile_checked=1
-	fi
-}
-
-#Get the checksum for local pin database file
-function get_local_pin_dbfile_checksum() {
-
-	debug_print
-
-	local_pin_dbfile_checksum=$(md5sum "${1}" | awk '{print $1}')
-}
-
-#Get the checksum for remote pin database file
-function get_remote_pin_dbfile_checksum() {
-
-	debug_print
-
-	remote_pin_dbfile_checksum=$(timeout -s SIGTERM 15 curl -L ${urlscript_pins_dbfile_checksum} 2> /dev/null | head -n 1)
-
-	if [[ -n "${remote_pin_dbfile_checksum}" ]] && [[ "${remote_pin_dbfile_checksum}" != "${curl_404_error}" ]]; then
-		return 0
-	else
-		http_proxy_detect
-		if [ "${http_proxy_set}" -eq 1 ]; then
-
-			remote_pin_dbfile_checksum=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_pins_dbfile_checksum} 2> /dev/null | head -n 1)
-			if [[ -n "${remote_pin_dbfile_checksum}" ]] && [[ "${remote_pin_dbfile_checksum}" != "${curl_404_error}" ]]; then
-				return 0
-			fi
-		fi
-	fi
-	return 1
 }
 
 #Check for possible non Linux operating systems
@@ -19270,7 +19061,7 @@ function check_compatibility() {
 	fi
 
 	update_toolsok=1
-	if "${AIRGEDDON_AUTO_UPDATE:-true}"; then
+	if "${AIRGEDDON_AUTO_UPDATE:-false}"; then
 		if ! "${AIRGEDDON_SILENT_CHECKS:-false}"; then
 			echo
 			language_strings "${language}" 226 "blue"
@@ -19371,7 +19162,7 @@ function check_update_tools() {
 
 	debug_print
 
-	if "${AIRGEDDON_AUTO_UPDATE:-true}"; then
+	if "${AIRGEDDON_AUTO_UPDATE:-false}"; then
 		if [ "${is_docker}" -eq 1 ]; then
 			echo
 			language_strings "${language}" 422 "blue"
@@ -20050,7 +19841,7 @@ function env_vars_initialization() {
 	nonboolean_options_env_vars["${ordered_options_env_vars[17]},rcfile_text"]="#Available values: xterm, tmux - Define the needed tool to be used for windows handling - Default value ${nonboolean_options_env_vars[${ordered_options_env_vars[17]},'default_value']}"
 
 	declare -gA boolean_options_env_vars
-	boolean_options_env_vars["${ordered_options_env_vars[0]},default_value"]="true" #auto_update
+	boolean_options_env_vars["${ordered_options_env_vars[0]},default_value"]="false" #auto_update
 	boolean_options_env_vars["${ordered_options_env_vars[1]},default_value"]="false" #skip_intro
 	boolean_options_env_vars["${ordered_options_env_vars[2]},default_value"]="true" #basic_colors
 	boolean_options_env_vars["${ordered_options_env_vars[3]},default_value"]="true" #extended_colors
@@ -20067,7 +19858,7 @@ function env_vars_initialization() {
 	boolean_options_env_vars["${ordered_options_env_vars[15]},default_value"]="false" #development_mode
 	boolean_options_env_vars["${ordered_options_env_vars[16]},default_value"]="false" #debug_mode
 
-	boolean_options_env_vars["${ordered_options_env_vars[0]},rcfile_text"]="#Enabled true / Disabled false - Auto update feature (it has no effect on development mode) - Default value ${boolean_options_env_vars[${ordered_options_env_vars[0]},'default_value']}"
+	boolean_options_env_vars["${ordered_options_env_vars[0]},rcfile_text"]="#Enabled true / Disabled false - Automatic update availability check (updates are installed manually) - Default value ${boolean_options_env_vars[${ordered_options_env_vars[0]},'default_value']}"
 	boolean_options_env_vars["${ordered_options_env_vars[1]},rcfile_text"]="#Enabled true / Disabled false - Skip intro (it has no effect on development mode) - Default value ${boolean_options_env_vars[${ordered_options_env_vars[1]},'default_value']}"
 	boolean_options_env_vars["${ordered_options_env_vars[2]},rcfile_text"]="#Enabled true / Disabled false - Allow colorized output - Default value ${boolean_options_env_vars[${ordered_options_env_vars[2]},'default_value']}"
 	boolean_options_env_vars["${ordered_options_env_vars[3]},rcfile_text"]="#Enabled true / Disabled false - Allow extended colorized output (ccze tool needed, it has no effect on disabled basic colors) - Default value ${boolean_options_env_vars[${ordered_options_env_vars[3]},'default_value']}"
@@ -20823,57 +20614,6 @@ function compare_floats_greater_or_equal() {
 	awk -v n1="${1}" -v n2="${2}" 'BEGIN{if (n1>=n2) exit 0; exit 1}'
 }
 
-#Update and relaunch the script
-function download_last_version() {
-
-	debug_print
-
-	rewrite_script_with_custom_beef "search"
-
-	local script_file_downloaded=0
-
-	if download_language_strings_file; then
-
-		get_current_permanent_language
-
-		if timeout -s SIGTERM 15 curl -L ${urlscript_directlink} -s -o "${0}"; then
-			script_file_downloaded=1
-		else
-			http_proxy_detect
-			if [ "${http_proxy_set}" -eq 1 ]; then
-
-				if timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_directlink} -s -o "${0}"; then
-					script_file_downloaded=1
-				fi
-			fi
-		fi
-	fi
-
-	if [ "${script_file_downloaded}" -eq 1 ]; then
-
-		download_pins_database_file
-
-		update_options_config_file "getdata"
-		download_options_config_file
-		update_options_config_file "writedata"
-
-		echo
-		language_strings "${language}" 214 "yellow"
-
-		if [ -n "${beef_custom_path}" ]; then
-			rewrite_script_with_custom_beef "set" "${beef_custom_path}"
-		fi
-
-		sed -ri "s:^([l]anguage)=\"[a-zA-Z]+\":\1=\"${current_permanent_language}\":" "${scriptfolder}${scriptname}" 2> /dev/null
-
-		language_strings "${language}" 115 "read"
-		chmod +x "${scriptfolder}${scriptname}" > /dev/null 2>&1
-		exec "${scriptfolder}${scriptname}"
-	else
-		language_strings "${language}" 5 "yellow"
-	fi
-}
-
 #Validate if the selected internet interface has internet access
 function validate_et_internet_interface() {
 
@@ -21011,7 +20751,7 @@ function check_default_route() {
 	return 1
 }
 
-#Update the script if your version is outdated
+#Check for a newer release without downloading executable content
 function autoupdate_check() {
 
 	debug_print
@@ -21021,8 +20761,10 @@ function autoupdate_check() {
 	echo
 
 	if check_repository_access; then
+		local latest_release_metadata=""
 		local version_checked=0
-		airgeddon_last_version=$(timeout -s SIGTERM 15 curl -L ${urlscript_directlink} 2> /dev/null | grep "airgeddon_version=" | head -n 1 | cut -d "\"" -f 2)
+		latest_release_metadata=$(timeout -s SIGTERM 15 curl --proto '=https' --tlsv1.2 --fail --location --silent "${urlgithub_api_latest_release}" 2> /dev/null)
+		airgeddon_last_version=$(printf '%s\n' "${latest_release_metadata}" | sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"v([0-9]+\.[0-9]{1,2})",?[[:space:]]*$/\1/p' | head -n 1)
 
 		if [ -n "${airgeddon_last_version}" ]; then
 			version_checked=1
@@ -21030,7 +20772,8 @@ function autoupdate_check() {
 			http_proxy_detect
 			if [ "${http_proxy_set}" -eq 1 ]; then
 
-				airgeddon_last_version=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" -L ${urlscript_directlink} 2> /dev/null | grep "airgeddon_version=" | head -n 1 | cut -d "\"" -f 2)
+				latest_release_metadata=$(timeout -s SIGTERM 15 curl --proxy "${http_proxy}" --proto '=https' --tlsv1.2 --fail --location --silent "${urlgithub_api_latest_release}" 2> /dev/null)
+				airgeddon_last_version=$(printf '%s\n' "${latest_release_metadata}" | sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"v([0-9]+\.[0-9]{1,2})",?[[:space:]]*$/\1/p' | head -n 1)
 				if [ -n "${airgeddon_last_version}" ]; then
 					version_checked=1
 				else
@@ -21044,7 +20787,7 @@ function autoupdate_check() {
 		if [ "${version_checked}" -eq 1 ]; then
 			if compare_floats_greater_than "${airgeddon_last_version}" "${airgeddon_version}"; then
 				language_strings "${language}" 213 "yellow"
-				download_last_version
+				echo_blue "${urlgithub}/releases/latest"
 			else
 				language_strings "${language}" 212 "yellow"
 			fi
